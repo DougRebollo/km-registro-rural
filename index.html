@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3d2e">
+<title>KM Registro Rural</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--verde:#0f3d2e;--verde2:#1d6b4f;--trigo:#f2b33d;--bg:#f4f6f3;--card:#fff;--ink:#12201a;--mute:#5d6b64;--line:#dfe5e1;--red:#c0392b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3,.big{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:0}
+header{background:var(--verde);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;flex:1}
+header small{opacity:.75;font-size:13px}
+nav{display:flex;background:var(--verde);padding:0 8px}
+nav button{flex:1;background:none;border:0;color:#cfe3d8;font:600 15px Inter,sans-serif;padding:12px 4px;border-bottom:3px solid transparent;min-height:44px}
+nav button.on{color:#fff;border-color:var(--trigo)}
+main{max-width:760px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+#map{height:46vh;min-height:260px;background:#dfe7e2}
+.panel{padding:16px;display:grid;gap:14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border-radius:14px;padding:12px;text-align:center;box-shadow:0 1px 0 var(--line)}
+.stat .big{font-size:clamp(19px,5.6vw,30px);font-weight:700}
+.stat.money .big{color:var(--verde2)}
+.stat span{font-size:13px;color:var(--mute)}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:#9aa;flex:none}
+.dot.live{background:#2ecc71;box-shadow:0 0 0 0 #2ecc7188;animation:p 1.6s infinite}
+@keyframes p{70%{box-shadow:0 0 0 10px #2ecc7100}}
+@media (prefers-reduced-motion:reduce){.dot.live{animation:none}}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font:700 18px Outfit,sans-serif;min-height:56px;cursor:pointer}
+.btn.go{background:var(--verde2);color:#fff}
+.btn.stop{background:var(--red);color:#fff}
+.btn.sec{background:var(--card);color:var(--ink);border:1.5px solid var(--line);font-size:16px;min-height:48px;padding:12px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,nav button:focus-visible{outline:3px solid var(--trigo);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.card{background:var(--card);border-radius:14px;padding:16px;display:grid;gap:12px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mute)}
+input,select,textarea{font:16px Inter,sans-serif;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);width:100%;min-height:44px}
+textarea{min-height:70px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;min-height:40px;color:var(--ink)}
+.chips button.on{background:var(--verde);border-color:var(--verde);color:#fff}
+.note{font-size:13px;color:var(--mute);margin:0}
+.warn{background:#fff6e0;border:1px solid #f2d48a;color:#6b4e00;border-radius:10px;padding:10px 12px;font-size:14px}
+.hist-top{background:var(--verde);color:#fff;padding:20px 16px;display:grid;gap:12px}
+.hist-top .big{font-size:40px}
+.hist-top .sub{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;opacity:.9}
+.hist-top select{background:#ffffff1a;color:#fff;border-color:#ffffff44}
+.hist-top select option{color:#000}
+.trip{background:var(--card);border-radius:14px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.trip h3{font-size:17px}
+.trip .val{font:700 18px Outfit,sans-serif;color:var(--verde2);text-align:right}
+.trip .meta{font-size:13px;color:var(--mute)}
+.trip .acts{grid-column:1/-1;display:flex;gap:14px;margin-top:4px}
+.trip .acts button{background:none;border:0;color:var(--verde2);font:600 14px Inter,sans-serif;padding:6px 0;min-height:36px}
+.trip .acts .del{color:var(--red)}
+.tag{display:inline-block;background:#e6f0ea;color:var(--verde);border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;margin-right:6px}
+.empty{text-align:center;color:var(--mute);padding:30px 10px}
+dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);max-height:90vh}
+dialog::backdrop{background:#0008}
+dialog .card{border-radius:0}
+dialog h2{font-size:22px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#12201a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:2000}
+.toast.on{opacity:1}
+.leaflet-container{font:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>KM Registro Rural</h1>
+  <small id="hdrRate">R$ 3,00/km</small>
+</header>
+<nav>
+  <button data-v="rodar" class="on">Deslocamento</button>
+  <button data-v="hist">Histórico</button>
+  <button data-v="conf">Ajustes</button>
+</nav>
+<main>
+  <!-- RODAR -->
+  <section id="v-rodar" class="view on">
+    <div id="map"></div>
+    <div class="panel">
+      <div class="status"><span class="dot" id="dot"></span><span id="statusTxt">Pronto para iniciar</span></div>
+      <div class="stats">
+        <div class="stat"><div class="big" id="sKm">0,0</div><span>km rodados</span></div>
+        <div class="stat money"><div class="big" id="sVal">R$ 0</div><span>a ressarcir</span></div>
+        <div class="stat"><div class="big" id="sTime">00:00</div><span>tempo</span></div>
+      </div>
+      <div id="tripInfo" class="note" hidden></div>
+      <button class="btn go" id="bStart">Iniciar deslocamento</button>
+      <button class="btn stop" id="bStop" hidden>Finalizar deslocamento</button>
+      <div class="row2">
+        <button class="btn sec" id="bDetails" hidden>Editar detalhes</button>
+        <button class="btn sec" id="bCancel" hidden>Descartar</button>
+      </div>
+      <button class="btn sec" id="bManual">Lançar deslocamento manual</button>
+      <p class="warn" id="gpsWarn" hidden></p>
+      <p class="note">Mantenha esta tela aberta durante o trajeto: o navegador pausa o GPS quando o app fica em segundo plano. A tela é mantida acesa automaticamente quando o aparelho permite.</p>
+    </div>
+  </section>
+
+  <!-- HISTORICO -->
+  <section id="v-hist" class="view">
+    <div class="hist-top">
+      <label style="color:#fff">Período
+        <select id="fMes"></select>
+      </label>
+      <div><div class="big" id="hTotal">R$ 0,00</div><div class="sub"><span id="hKm">0 km</span><span id="hQt">0 deslocamentos</span></div></div>
+    </div>
+    <div class="panel">
+      <div class="row2">
+        <button class="btn sec" id="bCsv">Baixar planilha (CSV)</button>
+        <button class="btn sec" id="bCopy">Copiar relatório</button>
+      </div>
+      <div id="list" style="display:grid;gap:10px"></div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="v-conf" class="view">
+    <div class="panel">
+      <div class="card">
+        <label>Seu nome (sai no relatório)<input id="cNome" autocomplete="name"></label>
+        <label>Valor por km (R$)<input id="cRate" type="number" step="0.01" min="0" inputmode="decimal"></label>
+        <label>Precisão mínima do GPS (metros)<input id="cAcc" type="number" step="5" min="10" inputmode="numeric"></label>
+        <p class="note">Pontos de GPS com erro maior que esse valor são ignorados para não inflar a quilometragem. Padrão: 40 m.</p>
+        <button class="btn go" id="bSaveConf">Salvar ajustes</button>
+      </div>
+      <div class="card">
+        <h3>Backup</h3>
+        <p class="note">Os registros ficam guardados neste aparelho. Exporte de vez em quando para não perder nada se trocar de celular.</p>
+        <div class="row2">
+          <button class="btn sec" id="bBackup">Exportar backup</button>
+          <label class="btn sec" style="text-align:center;color:var(--ink);font:700 16px Outfit,sans-serif;display:block">Importar backup<input type="file" id="fImport" accept=".json,application/json" hidden></label>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- DIALOGO DETALHES -->
+<dialog id="dDet">
+  <form class="card" id="fDet" method="dialog">
+    <h2 id="dTitle">Detalhes do deslocamento</h2>
+    <div>
+      <div class="note" style="margin-bottom:6px;font-weight:600">Motivo</div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <label>Cliente / empresa<input id="dCliente" list="clientesList" autocomplete="off" placeholder="Ex.: Fazenda Santa Clara"></label>
+    <datalist id="clientesList"></datalist>
+    <label>Destino<input id="dDestino" placeholder="Ex.: Rio Verde - GO"></label>
+    <label>Observações<textarea id="dObs" placeholder="Ex.: assinatura de contrato, coleta de documentos"></textarea></label>
+    <div id="manualFields" hidden class="row2">
+      <label>Data<input id="dData" type="date"></label>
+      <label>Km rodados<input id="dKm" type="number" step="0.1" min="0" inputmode="decimal"></label>
+    </div>
+    <div class="row2">
+      <button class="btn sec" value="cancel" type="button" id="dCancel">Voltar</button>
+      <button class="btn go" id="dOk" type="submit">Iniciar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- DIALOGO CONFIRMA -->
+<dialog id="dConf">
+  <div class="card">
+    <h2 id="cfTitle">Confirmar</h2>
+    <p id="cfMsg" style="margin:0"></p>
+    <div class="row2">
+      <button class="btn sec" id="cfNo">Voltar</button>
+      <button class="btn go" id="cfYes">Confirmar</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
