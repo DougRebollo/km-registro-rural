@@ -67,6 +67,9 @@ textarea{min-height:70px;resize:vertical}
 .trip .acts button{background:none;border:0;color:var(--verde2);font:600 14px Inter,sans-serif;padding:6px 0;min-height:36px}
 .trip .acts .del{color:var(--red)}
 .tag{display:inline-block;background:#e6f0ea;color:var(--verde);border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;margin-right:6px}
+.iv{display:flex;align-items:flex-start;gap:12px;background:#eef5f0;border:1.5px solid #cfe1d6;border-radius:12px;padding:12px;cursor:pointer;color:var(--ink);font-weight:400}
+.iv input{width:24px;height:24px;min-height:0;margin:2px 0 0;accent-color:var(--verde2);flex:none}
+.iv b{display:block;font-size:16px}.iv small{display:block;font-size:13px;color:var(--mute)}
 .empty{text-align:center;color:var(--mute);padding:30px 10px}
 dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);max-height:90vh}
 dialog::backdrop{background:#0008}
@@ -162,9 +165,10 @@ dialog h2{font-size:22px}
     <datalist id="clientesList"></datalist>
     <label>Destino<input id="dDestino" placeholder="Ex.: Rio Verde - GO"></label>
     <label>Observações<textarea id="dObs" placeholder="Ex.: assinatura de contrato, coleta de documentos"></textarea></label>
+    <label class="iv" for="dIV"><input type="checkbox" id="dIV"><span><b>Ida e volta</b><small>A volta é contada com a mesma distância da ida (km × 2). Grave só a ida.</small></span></label>
     <div id="manualFields" hidden class="row2">
       <label>Data<input id="dData" type="date"></label>
-      <label>Km rodados<input id="dKm" type="number" step="0.1" min="0" inputmode="decimal"></label>
+      <label><span id="dKmLbl">Km rodados</span><input id="dKm" type="number" step="0.1" min="0" inputmode="decimal"></label>
     </div>
     <div class="row2">
       <button class="btn sec" value="cancel" type="button" id="dCancel">Voltar</button>

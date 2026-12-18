@@ -112,14 +112,14 @@ function paint() {
   $('dot').classList.toggle('live', live);
   $('bStart').hidden = live; $('bManual').hidden = live;
   $('bStop').hidden = $('bDetails').hidden = $('bCancel').hidden = !live;
-  const km = live ? cur.m / 1000 : 0;
+  const mult = live && cur.idaVolta ? 2 : 1, km = live ? cur.m / 1000 * mult : 0;
   $('sKm').textContent = km1(km);
   $('sVal').textContent = brl(km * conf.rate);
   $('sTime').textContent = live ? dur(Date.now() - cur.start) : '00:00';
   const info = $('tripInfo');
   if (live) {
     info.hidden = false;
-    info.innerHTML = `<span class="tag">${esc(cur.motivo)}</span>${esc(cur.cliente || 'sem cliente')}${cur.destino ? ' → ' + esc(cur.destino) : ''} · início ${fmtTime(cur.start)}`;
+    info.innerHTML = `<span class="tag">${esc(cur.motivo)}</span>${esc(cur.cliente || 'sem cliente')}${cur.destino ? ' → ' + esc(cur.destino) : ''} · início ${fmtTime(cur.start)}${cur.idaVolta ? ` · <b>ida e volta</b> (ida ${km1(cur.m / 1000)} km × 2)` : ''}`;
   } else { info.hidden = true; status('Pronto para iniciar'); }
   $('hdrRate').textContent = brl(conf.rate) + '/km';
 }
@@ -136,16 +136,20 @@ function openDlg(mode, data = {}) {
   const manual = mode === 'manual' || mode === 'edit';
   $('manualFields').hidden = !manual;
   $('dData').value = data.start ? localDate(new Date(data.start)) : localDate(new Date());
-  $('dKm').value = data.km != null ? (+data.km).toFixed(1) : '';
+  const kIda = data.kmIda ?? data.km;
+  $('dKm').value = kIda != null ? (+kIda).toFixed(1) : '';
+  $('dIV').checked = !!data.idaVolta; kmLbl();
   $('dTitle').textContent = { start: 'Novo deslocamento', cur: 'Detalhes do deslocamento', manual: 'Lançamento manual', edit: 'Editar deslocamento' }[mode];
   $('dOk').textContent = { start: 'Iniciar', cur: 'Salvar', manual: 'Salvar', edit: 'Salvar' }[mode];
   $('clientesList').innerHTML = [...new Set(trips.map(t => t.cliente).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
   $('dDet').showModal();
 }
+const kmLbl = () => { $('dKmLbl').textContent = $('dIV').checked ? 'Km da ida (será × 2)' : 'Km rodados'; };
+$('dIV').addEventListener('change', kmLbl);
 $('dCancel').onclick = () => $('dDet').close();
 $('fDet').addEventListener('submit', e => {
   e.preventDefault();
-  const d = { motivo: motivoSel, cliente: $('dCliente').value.trim(), destino: $('dDestino').value.trim(), obs: $('dObs').value.trim() };
+  const d = { motivo: motivoSel, cliente: $('dCliente').value.trim(), destino: $('dDestino').value.trim(), obs: $('dObs').value.trim(), idaVolta: $('dIV').checked };
   if (dlgMode === 'start') {
     cur = { id: uid(), start: Date.now(), m: 0, pts: [], ...d };
     line.setLatLngs([]); map.removeLayer(startMk); follow = true;
@@ -161,12 +165,12 @@ $('fDet').addEventListener('submit', e => {
     const [y, mo, da] = $('dData').value.split('-').map(Number);
     if (dlgMode === 'manual') {
       const start = new Date(y, mo - 1, da, 12).getTime();
-      trips.unshift({ id: uid(), start, end: start, km, rate: conf.rate, manual: true, ...d });
+      trips.unshift({ id: uid(), start, end: start, kmIda: km, km: km * (d.idaVolta ? 2 : 1), rate: conf.rate, manual: true, ...d });
     } else {
       const t = trips.find(x => x.id === editId);
       const old = new Date(t.start);
-      Object.assign(t, d, { km, start: new Date(y, mo - 1, da, old.getHours(), old.getMinutes()).getTime() });
-      if (t.km !== t.kmGps && t.kmGps != null) t.ajustado = true;
+      Object.assign(t, d, { kmIda: km, km: Math.round(km * (d.idaVolta ? 2 : 1) * 10) / 10, start: new Date(y, mo - 1, da, old.getHours(), old.getMinutes()).getTime() });
+      t.ajustado = t.kmGps != null && t.kmIda !== t.kmGps;
     }
     trips.sort((a, b) => b.start - a.start);
     save(K.trips, trips);
@@ -181,12 +185,12 @@ $('bStart').onclick = () => openDlg('start');
 $('bManual').onclick = () => openDlg('manual');
 $('bDetails').onclick = () => openDlg('cur', cur);
 $('bStop').onclick = async () => {
-  const km = cur.m / 1000;
-  const ok = await ask('Finalizar deslocamento?', `${km1(km)} km · ${brl(km * conf.rate)} · ${dur(Date.now() - cur.start)} de trajeto.`, 'Finalizar e salvar');
+  const mult = cur.idaVolta ? 2 : 1, km = cur.m / 1000 * mult;
+  const ok = await ask('Finalizar deslocamento?', `${cur.idaVolta ? `Ida ${km1(cur.m / 1000)} km × 2 (ida e volta) = ` : ''}${km1(km)} km · ${brl(km * conf.rate)} · ${dur(Date.now() - cur.start)} de trajeto.`, 'Finalizar e salvar');
   if (!ok) return;
   gpsStop(); clearInterval(tick);
-  const kmR = Math.round(km * 10) / 10;
-  trips.unshift({ id: cur.id, start: cur.start, end: Date.now(), km: kmR, kmGps: kmR, rate: conf.rate, motivo: cur.motivo, cliente: cur.cliente, destino: cur.destino, obs: cur.obs, rota: simplify(cur.pts) });
+  const kmIda = Math.round(cur.m / 100) / 10, kmR = Math.round(kmIda * mult * 10) / 10;
+  trips.unshift({ id: cur.id, start: cur.start, end: Date.now(), kmIda, km: kmR, kmGps: kmIda, idaVolta: !!cur.idaVolta, rate: conf.rate, motivo: cur.motivo, cliente: cur.cliente, destino: cur.destino, obs: cur.obs, rota: simplify(cur.pts) });
   save(K.trips, trips);
   cur = null; save(K.cur, null);
   paint(); toast(`Salvo: ${km1(kmR)} km · ${brl(kmR * conf.rate)}`);
@@ -224,11 +228,11 @@ function renderHist() {
   $('list').innerHTML = list.length ? list.map(t => `
     <article class="trip">
       <div><h3>${esc(t.cliente || t.motivo)}</h3>
-        <div class="meta"><span class="tag">${esc(t.motivo)}</span>${fmtDate(t.start)}${t.manual ? ' · manual' : ' · ' + fmtTime(t.start) + '–' + fmtTime(t.end)}${t.ajustado ? ' · km ajustado' : ''}</div>
+        <div class="meta"><span class="tag">${esc(t.motivo)}</span>${t.idaVolta ? '<span class="tag">Ida e volta</span>' : ''}${fmtDate(t.start)}${t.manual ? ' · manual' : ' · ' + fmtTime(t.start) + '–' + fmtTime(t.end)}${t.ajustado ? ' · km ajustado' : ''}</div>
         ${t.destino ? `<div class="meta">Destino: ${esc(t.destino)}</div>` : ''}
         ${t.obs ? `<div class="meta">${esc(t.obs)}</div>` : ''}
       </div>
-      <div><div class="val">${brl(val(t))}</div><div class="meta" style="text-align:right">${km1(t.km)} km</div></div>
+      <div><div class="val">${brl(val(t))}</div><div class="meta" style="text-align:right">${t.idaVolta ? km1(t.kmIda ?? t.km / 2) + ' × 2 = ' : ''}${km1(t.km)} km</div></div>
       <div class="acts">${t.rota?.length > 1 ? `<button data-a="map" data-id="${t.id}">Ver rota</button>` : ''}<button data-a="edit" data-id="${t.id}">Editar</button><button class="del" data-a="del" data-id="${t.id}">Excluir</button></div>
     </article>`).join('') : '<div class="empty">Nenhum deslocamento neste período.</div>';
 }
@@ -258,9 +262,9 @@ const csvCell = s => { s = String(s ?? ''); return /[;"\n]/.test(s) ? '"' + s.re
 $('bCsv').onclick = () => {
   const list = filtered().slice().reverse();
   if (!list.length) { toast('Nada para exportar neste período'); return; }
-  const head = ['Data', 'Início', 'Fim', 'Motivo', 'Cliente', 'Destino', 'Observações', 'Km', 'R$/km', 'Valor (R$)', 'Origem do km'];
-  const rows = list.map(t => [fmtDate(t.start), t.manual ? '' : fmtTime(t.start), t.manual ? '' : fmtTime(t.end), t.motivo, t.cliente, t.destino, t.obs, num(t.km), num(t.rate ?? conf.rate), num(val(t)), t.manual ? 'Manual' : t.ajustado ? 'GPS ajustado' : 'GPS']);
-  const tot = ['TOTAL', '', '', '', '', '', '', num(list.reduce((s, t) => s + t.km, 0)), '', num(list.reduce((s, t) => s + val(t), 0)), ''];
+  const head = ['Data', 'Início', 'Fim', 'Motivo', 'Cliente', 'Destino', 'Observações', 'Ida e volta', 'Km ida', 'Km total', 'R$/km', 'Valor (R$)', 'Origem do km'];
+  const rows = list.map(t => [fmtDate(t.start), t.manual ? '' : fmtTime(t.start), t.manual ? '' : fmtTime(t.end), t.motivo, t.cliente, t.destino, t.obs, t.idaVolta ? 'Sim' : 'Não', num(t.kmIda ?? t.km), num(t.km), num(t.rate ?? conf.rate), num(val(t)), t.manual ? 'Manual' : t.ajustado ? 'GPS ajustado' : 'GPS']);
+  const tot = ['TOTAL', '', '', '', '', '', '', '', '', num(list.reduce((s, t) => s + t.km, 0)), '', num(list.reduce((s, t) => s + val(t), 0)), ''];
   const csv = '\ufeff' + [head, ...rows, tot].map(r => r.map(csvCell).join(';')).join('\r\n');
   const m = $('fMes').value;
   download(`km-registro-rural-${(conf.nome || 'colaborador').replace(/\s+/g, '-').toLowerCase()}-${m}.csv`, csv, 'text/csv;charset=utf-8');
@@ -270,7 +274,7 @@ $('bCopy').onclick = async () => {
   if (!list.length) { toast('Nada para copiar neste período'); return; }
   const m = $('fMes').value;
   const txt = [`Relatório de deslocamentos – ${m === 'all' ? 'todos' : mesNome(m)}`, conf.nome ? `Colaborador: ${conf.nome}` : '', '',
-    ...list.map(t => `${fmtDate(t.start)} · ${t.motivo}${t.cliente ? ' · ' + t.cliente : ''}${t.destino ? ' (' + t.destino + ')' : ''} · ${km1(t.km)} km · ${brl(val(t))}`),
+    ...list.map(t => `${fmtDate(t.start)} · ${t.motivo}${t.cliente ? ' · ' + t.cliente : ''}${t.destino ? ' (' + t.destino + ')' : ''}${t.idaVolta ? ' · ida e volta' : ''} · ${km1(t.km)} km · ${brl(val(t))}`),
     '', `Total: ${km1(list.reduce((s, t) => s + t.km, 0))} km · ${brl(list.reduce((s, t) => s + val(t), 0))}`].filter((l, i) => l !== '' || i > 1).join('\n');
   try { await navigator.clipboard.writeText(txt); toast('Relatório copiado'); } catch { toast('Não foi possível copiar'); }
 };
