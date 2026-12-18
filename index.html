@@ -23,7 +23,7 @@ header{background:var(--verde);color:#fff;padding:calc(10px + env(safe-area-inse
 header h1{font-size:20px;flex:1}
 header small{opacity:.75;font-size:13px}
 nav{display:flex;background:var(--verde);padding:0 8px}
-nav button{flex:1;background:none;border:0;color:#cfe3d8;font:600 15px Inter,sans-serif;padding:12px 4px;border-bottom:3px solid transparent;min-height:44px}
+nav button{flex:1;background:none;border:0;color:#cfe3d8;font:600 clamp(13px,3.9vw,15px) Inter,sans-serif;padding:12px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:3px solid transparent;min-height:44px}
 nav button.on{color:#fff;border-color:var(--trigo)}
 main{max-width:760px;margin:0 auto}
 .view{display:none}.view.on{display:block}
