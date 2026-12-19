@@ -94,16 +94,69 @@ function onPos(p) {
     if (d < Math.max(12, acc * 0.6)) { status('Gravando trajeto'); return; }
     if (d / dt > 61) { status('Ponto de GPS descartado (salto)'); return; }
     cur.m += d;
-    pts.push([la, lo, t]);
+    const np = [la, lo, t];
+    if (d > GAP_M) np[3] = 'g'; // buraco no GPS: completar pela estrada
+    pts.push(np);
+    if (np[3]) fillPending();
   }
   line.addLatLng([la, lo]);
   save(K.cur, cur);
   status('Gravando trajeto');
   paint();
 }
+// ---------- buracos do GPS → rota pelas estradas ----------
+// Quando o celular pausa o GPS (tela apagada, outro app), o próximo ponto chega longe do anterior.
+// Em vez de ligar os dois em linha reta, pede a rota de carro ao OSRM (OpenStreetMap) e usa a distância real.
+const GAP_M = 500;
+let fillP = null;
+async function routeBetween(a, b) {
+  const url = `https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const j = await (await fetch(url, { signal: ctl.signal })).json();
+    if (j.code !== 'Ok' || !j.routes?.length) throw new Error('sem rota');
+    return j.routes[0];
+  } finally { clearTimeout(to); }
+}
+function fillPending() {
+  if (!cur) return Promise.resolve();
+  return fillP ||= fillRun(cur).finally(() => { fillP = null; });
+}
+async function fillRun(trip) {
+    for (let i = 1; i < trip.pts.length; i++) {
+      const b = trip.pts[i];
+      if (b[3] !== 'g') continue;
+      const a = trip.pts[i - 1], reta = hav(a, b);
+      let rt;
+      try { rt = await routeBetween(a, b); } catch { continue; } // sem internet: tenta de novo depois
+      const j = trip.pts.indexOf(b);
+      if (j < 0) continue;
+      b.length = 3;
+      if (rt.distance >= reta && rt.distance <= reta * 2.5) {
+        const mid = rt.geometry.coordinates.slice(1, -1).map(([lo, la]) => [la, lo, b[2]]);
+        trip.pts.splice(j, 0, ...mid);
+        trip.m += rt.distance - reta;
+        trip.trechosEstrada = (trip.trechosEstrada || 0) + 1;
+        i = j + mid.length;
+      }
+      if (trip === cur) { save(K.cur, cur); line.setLatLngs(cur.pts.map(p => [p[0], p[1]])); paint(); }
+  }
+}
+const pendentes = trip => trip.pts.filter(p => p[3] === 'g').length;
+
+let hiddenAt = 0;
 async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
 function releaseWake() { try { wake?.release(); } catch {} wake = null; }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cur && watchId != null) keepAwake(); });
+document.addEventListener('visibilitychange', () => {
+  if (!cur) return;
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (watchId != null) keepAwake();
+  const fora = hiddenAt ? Date.now() - hiddenAt : 0;
+  hiddenAt = 0;
+  if (fora > 20000) warn(`O app ficou fechado por ${dur(fora)} e o GPS pausou nesse tempo. O trecho perdido será completado pela rota das estradas. Para mais precisão, deixe o app aberto na tela.`);
+  fillPending();
+});
+addEventListener('online', () => cur && fillPending());
 
 // ---------- tela principal ----------
 function status(t) { $('statusTxt').textContent = t; }
@@ -185,15 +238,18 @@ $('bStart').onclick = () => openDlg('start');
 $('bManual').onclick = () => openDlg('manual');
 $('bDetails').onclick = () => openDlg('cur', cur);
 $('bStop').onclick = async () => {
+  if (pendentes(cur)) { status('Calculando trechos pela estrada…'); await fillPending(); }
   const mult = cur.idaVolta ? 2 : 1, km = cur.m / 1000 * mult;
   const ok = await ask('Finalizar deslocamento?', `${cur.idaVolta ? `Ida ${km1(cur.m / 1000)} km × 2 (ida e volta) = ` : ''}${km1(km)} km · ${brl(km * conf.rate)} · ${dur(Date.now() - cur.start)} de trajeto.`, 'Finalizar e salvar');
   if (!ok) return;
   gpsStop(); clearInterval(tick);
+  const estimado = pendentes(cur) > 0;
   const kmIda = Math.round(cur.m / 100) / 10, kmR = Math.round(kmIda * mult * 10) / 10;
-  trips.unshift({ id: cur.id, start: cur.start, end: Date.now(), kmIda, km: kmR, kmGps: kmIda, idaVolta: !!cur.idaVolta, rate: conf.rate, motivo: cur.motivo, cliente: cur.cliente, destino: cur.destino, obs: cur.obs, rota: simplify(cur.pts) });
+  trips.unshift({ id: cur.id, start: cur.start, end: Date.now(), kmIda, km: kmR, kmGps: kmIda, idaVolta: !!cur.idaVolta, rate: conf.rate, motivo: cur.motivo, cliente: cur.cliente, destino: cur.destino, obs: cur.obs, rota: simplify(cur.pts), trechosEstrada: cur.trechosEstrada || 0, estimado });
   save(K.trips, trips);
   cur = null; save(K.cur, null);
   paint(); toast(`Salvo: ${km1(kmR)} km · ${brl(kmR * conf.rate)}`);
+  if (estimado) warn('Sem internet para completar alguns trechos pela estrada: confira os km e corrija em Editar, se precisar.');
   if (startMk) map.removeLayer(startMk);
 };
 $('bCancel').onclick = async () => {
@@ -228,7 +284,7 @@ function renderHist() {
   $('list').innerHTML = list.length ? list.map(t => `
     <article class="trip">
       <div><h3>${esc(t.cliente || t.motivo)}</h3>
-        <div class="meta"><span class="tag">${esc(t.motivo)}</span>${t.idaVolta ? '<span class="tag">Ida e volta</span>' : ''}${fmtDate(t.start)}${t.manual ? ' · manual' : ' · ' + fmtTime(t.start) + '–' + fmtTime(t.end)}${t.ajustado ? ' · km ajustado' : ''}</div>
+        <div class="meta"><span class="tag">${esc(t.motivo)}</span>${t.idaVolta ? '<span class="tag">Ida e volta</span>' : ''}${fmtDate(t.start)}${t.manual ? ' · manual' : ' · ' + fmtTime(t.start) + '–' + fmtTime(t.end)}${t.ajustado ? ' · km ajustado' : ''}${t.trechosEstrada ? ' · ' + t.trechosEstrada + ' trecho(s) completado(s) pela estrada' : ''}${t.estimado ? ' · trecho em linha reta, confira' : ''}</div>
         ${t.destino ? `<div class="meta">Destino: ${esc(t.destino)}</div>` : ''}
         ${t.obs ? `<div class="meta">${esc(t.obs)}</div>` : ''}
       </div>
@@ -304,7 +360,7 @@ if (cur) {
   // retoma deslocamento interrompido (recarga da página)
   line.setLatLngs(cur.pts.map(p => [p[0], p[1]]));
   if (cur.pts.length) { startMk.setLatLng([cur.pts[0][0], cur.pts[0][1]]).addTo(map); map.fitBounds(line.getBounds().pad(.2)); }
-  gpsStart(); tick = setInterval(paint, 1000); status('Deslocamento retomado');
+  gpsStart(); tick = setInterval(paint, 1000); status('Deslocamento retomado'); fillPending();
 } else if ('geolocation' in navigator) {
   navigator.geolocation.getCurrentPosition(onPos, () => {}, { enableHighAccuracy: true, timeout: 15000 });
 }

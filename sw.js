@@ -1,4 +1,4 @@
-const C = 'kmrr-v2';
+const C = 'kmrr-v3';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.json', 'icon.svg',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
